@@ -1,0 +1,92 @@
+name: Build iOS One Manager HEVC
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Install Python smoke-test dependency
+        run: python -m pip install Pillow
+      - name: Download FFmpeg development SDK
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl-shared.zip'
+          $zip = Join-Path $env:RUNNER_TEMP 'ffmpeg-sdk.zip'
+          curl.exe -fL --retry 3 $url -o $zip
+          if ($LASTEXITCODE -ne 0) { throw 'FFmpeg SDK download failed' }
+          $out = Join-Path $env:RUNNER_TEMP 'ffmpeg-sdk'
+          Expand-Archive $zip $out
+          $sdk = Get-ChildItem $out -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'include/libavcodec/avcodec.h') } | Select-Object -First 1
+          if (-not $sdk) { throw 'Development headers missing' }
+          $provenance = @{url=$url;sha256=(Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant();size=(Get-Item $zip).Length}
+          $provenance | ConvertTo-Json | Set-Content (Join-Path $sdk.FullName 'SOURCE.json') -Encoding utf8
+          "FFMPEG_ROOT=$($sdk.FullName)" >> $env:GITHUB_ENV
+      - name: Build and validate H.264 and H.265
+        shell: pwsh
+        run: |
+          python Utilities/Build/build_full_native.py --sdk "$env:FFMPEG_ROOT" --generator "Visual Studio 17 2022"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload Windows binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: HEVC-Windows-x64
+          path: |
+            native_runtime/**
+            Utilities/Video/Native_HEVC_Selftest_Result.json
+          if-no-files-found: error
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windows-build-log
+          path: |
+            Utilities/Build/Native_Build.log
+            Utilities/Build/Native_Build_Diagnostics.txt
+          if-no-files-found: ignore
+  iphone:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Theos and patched SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install ldid dpkg
+          export THEOS="$RUNNER_TEMP/theos"
+          git clone --recursive https://github.com/theos/theos.git "$THEOS"
+          mkdir -p "$THEOS/sdks"
+          curl -fL --retry 3 https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz -o "$RUNNER_TEMP/ios-sdk.tar.xz"
+          tar -xJf "$RUNNER_TEMP/ios-sdk.tar.xz" -C "$THEOS/sdks"
+          test -d "$THEOS/sdks/iPhoneOS16.5.sdk"
+          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
+      - name: Build and verify device packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 Utilities/Build/build_hevc_device.py --layout both
+      - name: Upload verified device packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: HEVC-iPhone-DEB
+          path: |
+            installers/ioscpy/manifest.json
+            installers/ioscpy/rootless/*hevc*.deb
+            installers/ioscpy/rootful/*hevc*.deb
+          if-no-files-found: error
