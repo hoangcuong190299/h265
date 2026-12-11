@@ -1,0 +1,12 @@
+{
+  "repositories": {
+    "com.ioscpy.device": "https://lautarovculic.github.io/ioscpy-repo/",
+    "ellekit": "https://ellekit.space/"
+  },
+  "sha256": {
+    "rootless/com.ioscpy.device_0.1.5_iphoneos-arm64.deb": "f7e93ca87736ddfbc763f26f597a1d31e88dba18e7d1153d867b2276b1dbd199",
+    "rootful/com.ioscpy.device_0.1.5_iphoneos-arm.deb": "ed3cc1ebf1e93087669a04f6e6eb234800e8e9b0010cb78344d111cdc2f0d8c8",
+    "rootless/ellekit_1.2_iphoneos-arm64.deb": "e21dc91bdc1be193dc915daecfff45256239b4fe583a36861e662ab1f43906dc",
+    "rootful/ellekit_1.2_iphoneos-arm.deb": "3ae1e48245c947fb4f6011a89ecf9d19c89832dda76c5af0350c95d2f123ef93"
+  }
+}
